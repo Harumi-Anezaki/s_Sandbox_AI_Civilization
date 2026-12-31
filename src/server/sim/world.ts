@@ -65,6 +65,7 @@ function createAgent(profile: Profile, position: Vec): Agent {
     lastTalkAt: 0,
     marketAfter: 0,
     emptyUntil: { food: 0, wood: 0 },
+    gathered: { food: 0, wood: 0 },
     knownPiles: [],
     readNotices: [],
   };
@@ -72,7 +73,7 @@ function createAgent(profile: Profile, position: Vec): Agent {
 
 export function createWorld(seed: number): World {
   return {
-    version: 1,
+    version: 2,
     rng: seed | 0,
     clock: 0,
     day: 1,
@@ -83,10 +84,23 @@ export function createWorld(seed: number): World {
     crisisUntil: 0,
     piles: [],
     notices: [],
+    laws: [],
+    votedOn: {},
+    granary: 0,
+    council: null,
+    asleepAt: 0,
     agents: PROFILES.map((p, i) => createAgent(p, campfireSeat(i, PROFILES.length))),
     talks: [],
     nearPairs: [],
     pairTalkAfter: {},
     nextId: 0,
   };
+}
+
+/** 保存した世界を開く。掟のなかった頃（version 1）のデータには、足りない分を補う */
+export function restoreWorld(state: string): World {
+  const saved = JSON.parse(state) as Omit<World, 'version'> & { version: number };
+  if (saved.version !== 1 && saved.version !== 2) throw new Error('セーブデータの形式が違うため読めません');
+  const agents = saved.agents.map((a) => ({ ...a, gathered: a.gathered ?? { food: 0, wood: 0 } }));
+  return { ...createWorld(0), ...saved, version: 2, agents };
 }

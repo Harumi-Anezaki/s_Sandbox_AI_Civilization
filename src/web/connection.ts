@@ -1,7 +1,9 @@
 import type { Command, ServerEvents } from '../shared/protocol.ts';
 import type { AgentId, Memory } from '../shared/types.ts';
 
-/** サーバーとの通信。切れた時の再接続は、EventSource が自動で行う。 */
+/** サーバーとの通信。 */
+
+const RETRY_MS = 2000;
 
 export type Handlers = { [K in keyof ServerEvents]: (data: ServerEvents[K]) => void };
 
@@ -13,7 +15,11 @@ export function connect(handlers: Handlers, onLink: (connected: boolean) => void
     });
   }
   source.addEventListener('open', () => onLink(true));
-  source.addEventListener('error', () => onLink(false));
+  source.addEventListener('error', () => {
+    onLink(false);
+    // 途切れただけなら EventSource が自動でつなぎ直す。エラーの返事を受け取った時（開発時の中継など）は、やめてしまうので、こちらで続ける
+    if (source.readyState === EventSource.CLOSED) setTimeout(() => connect(handlers, onLink), RETRY_MS);
+  });
 }
 
 /** 操作を送る。うまくいかなければ、画面に出せる文で理由を返す */

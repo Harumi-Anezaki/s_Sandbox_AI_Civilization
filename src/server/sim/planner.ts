@@ -3,6 +3,7 @@ import { CARRY_MAX, GATHER_BATCH } from '../../shared/balance.ts';
 import { RESOURCE_NAME } from '../../shared/labels.ts';
 import { AREAS, BOARD } from '../../shared/map.ts';
 import { hasUnreadNotice, pickStep } from './activities.ts';
+import { gatherLeft } from './laws.ts';
 import { bestExchange, keepAmount } from './market.ts';
 import { distance, randomSpot, walkStep } from './movement.ts';
 import { clamp, rand, type Agent, type Step, type World } from './state.ts';
@@ -56,7 +57,7 @@ function diligentBonus(agent: Agent, have: number): number {
 
 function foodOption(world: World, agent: Agent): Option | null {
   const have = agent.inventory.food;
-  if (have >= CARRY_MAX - 1 || world.clock < agent.emptyUntil.food) return null;
+  if (have >= CARRY_MAX - 1 || world.clock < agent.emptyUntil.food || gatherLeft(world, agent, 'food') <= 0) return null;
   const want = keepAmount(agent, 'food') + 1;
   const need = clamp((want - have) / want, 0, 1);
   const score = need * 6 + diligentBonus(agent, have) + (agent.job === 'farmer' ? 2 : 0) + (isStarving(agent) ? 6 : 0);
@@ -67,7 +68,7 @@ function foodOption(world: World, agent: Agent): Option | null {
 
 function woodOption(world: World, agent: Agent): Option | null {
   const have = agent.inventory.wood;
-  if (have >= CARRY_MAX - 1 || isStarving(agent) || world.clock < agent.emptyUntil.wood) return null;
+  if (have >= CARRY_MAX - 1 || isStarving(agent) || world.clock < agent.emptyUntil.wood || gatherLeft(world, agent, 'wood') <= 0) return null;
   const want = keepAmount(agent, 'wood') + 1;
   const need = clamp((want - have) / want, 0, 1);
   const score = need * 5 + diligentBonus(agent, have) + (agent.job === 'woodcutter' ? 2 : 0);

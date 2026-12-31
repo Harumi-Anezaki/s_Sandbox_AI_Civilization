@@ -17,6 +17,22 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** index.html に置いた絵記号（<symbol>）を使う */
+export function icon(name: string): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.append(document.createElementNS(SVG, 'use'));
+  setIcon(svg, name);
+  return svg;
+}
+
+export function setIcon(svg: SVGSVGElement, name: string): void {
+  const use = svg.querySelector('use')!;
+  if (use.getAttribute('href') !== `#i-${name}`) use.setAttribute('href', `#i-${name}`);
+}
+
 /** 変わった時だけ書き換える。毎秒10回呼んでも、選択中の文字が外れない */
 export function setText(node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text;
@@ -24,6 +40,10 @@ export function setText(node: HTMLElement, text: string): void {
 
 export function setHidden(node: HTMLElement, hidden: boolean): void {
   if (node.hidden !== hidden) node.hidden = hidden;
+}
+
+export function setAttribute(node: HTMLElement, name: string, value: string): void {
+  if (node.getAttribute(name) !== value) node.setAttribute(name, value);
 }
 
 /** LLM が決めたのか、ルールベースの代役が決めたのかを示す印 */

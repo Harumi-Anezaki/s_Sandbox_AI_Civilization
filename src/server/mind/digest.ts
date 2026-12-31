@@ -5,12 +5,13 @@ import { joinSentences } from './text.ts';
 
 /**
  * 記憶の圧縮（代役版）。重要な出来事を選んでつなげるだけで、LLM は使わない。
- * Phase 2 で LLM が要約を書くようになっても、失敗した時はここへ戻る。
+ * 1日の要約は、まずこれを残しておき、LLM の日記が届いたら文だけを差し替える（evening.ts）。
  */
 
 const EVENTS_PER_DAY = 4;
 
-export function digestDay(book: MemoryBook, agentId: AgentId, day: number): void {
+/** その日の出来事を要約して、要約の id を返す */
+export function digestDay(book: MemoryBook, agentId: AgentId, day: number): number {
   const events = book.save.eventsOfDay(agentId, day);
   const chosen = pickDistinct(events, EVENTS_PER_DAY).sort((a, b) => a.id - b.id);
   const text = joinSentences(chosen.map((m) => m.text), DAY_DIGEST_CHARS) || '特に変わったことのない、静かな一日だった。';
@@ -30,6 +31,7 @@ export function digestDay(book: MemoryBook, agentId: AgentId, day: number): void
   });
   book.save.markDigested(events.map((m) => m.id), id);
   digestDays(book, agentId, day);
+  return id;
 }
 
 /** 1日の要約がたまったら、「これまでの要約」1件に書き直す */

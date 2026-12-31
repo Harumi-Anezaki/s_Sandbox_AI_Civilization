@@ -6,10 +6,13 @@ import { CARRY_MAX, DAY_SECONDS, NIGHT_MIN_SECONDS } from '../src/shared/balance
 import { areaAt, MAP } from '../src/shared/map.ts';
 import { dropStardust, postNotice, startCrisis } from '../src/server/sim/god-events.ts';
 import { GameLoop } from '../src/server/sim/loop.ts';
-import type { Signal, World } from '../src/server/sim/state.ts';
+import { provideCouncil } from '../src/server/sim/council.ts';
+import { openMotions } from '../src/server/sim/laws.ts';
+import { bestExchange } from '../src/server/sim/market.ts';
+import { minuteOfDay, type CouncilScript, type Signal, type World } from '../src/server/sim/state.ts';
 import { stepWorld } from '../src/server/sim/step.ts';
 import { provideScript, startTalk, updateTalks } from '../src/server/sim/talks.ts';
-import { createWorld } from '../src/server/sim/world.ts';
+import { createWorld, restoreWorld } from '../src/server/sim/world.ts';
 
 const DT = 0.1;
 const DAY_STEPS = Math.ceil((DAY_SECONDS + NIGHT_MIN_SECONDS) / DT);
@@ -73,7 +76,11 @@ test('途中で保存して読み直しても、続きは変わらない', () =>
 
 test('夜は全員がたき火に集まって眠り、朝になると起きる', () => {
   const world = createWorld(3);
-  run(world, Math.ceil((DAY_SECONDS + NIGHT_MIN_SECONDS - 1) / DT));
+  run(world, DAY_SECONDS / DT + 1);
+  assert.equal(world.phase, 'night');
+  while (world.asleepAt === null) run(world, 1);
+  assert.ok(world.elapsed < 45, `眠るまでに ${world.elapsed} 秒かかった`);
+  run(world, (NIGHT_MIN_SECONDS - 1) / DT);
   assert.equal(world.phase, 'night');
   for (const a of world.agents) {
     assert.equal(a.activity, 'sleeping', `${a.name} が眠っていない`);
@@ -213,6 +220,122 @@ test('ループ：最終日の夜が終わった所で止まり、翌日を始�
   while (world.phase === 'night') await new Promise((done) => setTimeout(done, 20));
   loop.stop();
   assert.equal(world.day, 3, '延ばすと、翌日の朝から続く');
+});
+
+/** 今夜の集まりの台本。agree は、提案する人を除いた4人の票 */
+function council(world: World, motion: CouncilScript['motion'], agree: boolean[]): CouncilScript {
+  const voters = world.agents.filter((a) => a.id !== world.council!.proposerId);
+  return { motion, speech: '提案があるよ', votes: voters.map((v, i) => ({ voter: v.id, agree: agree[i]!, say: 'わかったよ' })), by: 'llm' };
+}
+
+test('村の集まり：全員が集まってから順に話し、過半数で掟になる。提案する人は毎晩変わる', () => {
+  for (const [votes, passed] of [[[true, true, false, false], true], [[true, false, false, false], false]] as const) {
+    const world = createWorld(4);
+    const signals: Signal[] = [];
+    while (!world.council) run(world, 1, (s) => signals.push(...s));
+    assert.equal(world.phase, 'day', '台本は、夜になる前に頼む');
+    const first = world.council.proposerId;
+    assert.equal(provideCouncil(world, council(world, { kind: 'reserve', level: 0 }, [...votes])), false, 'ない掟をやめる提案はできない');
+    assert.equal(provideCouncil(world, { ...council(world, { kind: 'reserve', level: 1 }, [...votes]), votes: [] }), false, '票の足りない台本は使わない');
+    assert.equal(provideCouncil(world, council(world, { kind: 'reserve', level: 1 }, [...votes])), true);
+    const speakers: string[] = [];
+    let minute = 0;
+    while (world.asleepAt === null || world.phase === 'day') {
+      run(world, 1, (s) => signals.push(...s));
+      if (world.phase === 'day') continue;
+      assert.ok(minuteOfDay(world) >= minute, '時計が戻った');
+      minute = minuteOfDay(world);
+      const now = world.agents.filter((a) => a.bubble && ['say', 'yes', 'no'].includes(a.bubble.tone) && a.activity === 'meeting');
+      assert.ok(now.length <= 1, '一度に話すのは1人だけ');
+      if (now[0] && speakers.at(-1) !== now[0].id) {
+        assert.ok(world.agents.every((a) => a.activity === 'meeting'), '集まる前に話し始めた');
+        speakers.push(now[0].id);
+      }
+    }
+    assert.equal(speakers.length, 5);
+    assert.equal(speakers[0], first);
+    assert.equal(world.laws.length, passed ? 1 : 0);
+    const log = signals.find((s) => s.type === 'log' && s.kind === 'law' && s.lines);
+    assert.ok(log?.type === 'log' && log.lines?.length === 5 && log.by === 'llm');
+    assert.equal(signals.filter((s) => s.type === 'experience' && s.experience.text.includes('賛成')).length, 5, '全員が結果を覚える');
+    // 眠る時に、その日の出来事が出そろったことを知らせ、翌朝の目標を頼む
+    const bed = signals.findIndex((s) => s.type === 'bedtime');
+    assert.ok(signals.slice(bed).filter((s) => s.type === 'goal_wanted').length === 5);
+    while (world.day === 1) run(world, 1);
+    assert.ok(!openMotions(world).some((m) => m.kind === 'reserve'), '前の夜に票を取った種類は、続けて出せない');
+    while (!world.council) run(world, 1);
+    assert.notEqual(world.council.proposerId, first);
+  }
+});
+
+test('食料危機：夕方に頼んだ集まりの台本は、頼み直す', () => {
+  const world = createWorld(4);
+  while (!world.council) run(world, 1);
+  provideCouncil(world, council(world, { kind: 'rate', level: 1 }, [true, true, true, true]));
+  const out: Signal[] = [];
+  startCrisis(world, out);
+  assert.equal(world.council.script, null);
+  assert.ok(out.some((s) => s.type === 'council_wanted'));
+});
+
+const law = (kind: World['laws'][number]['kind'], level: number) => ({ kind, level, day: 1, proposerId: 'tsuki' });
+
+test('掟：採取の上限を超えて採らない。翌日には数え直す', () => {
+  const world = createWorld(8);
+  world.laws = [law('limit', 4)];
+  let most = 0;
+  run(world, DAY_STEPS * 3, () => {
+    for (const a of world.agents) most = Math.max(most, a.gathered.food, a.gathered.wood);
+  });
+  assert.equal(most, 4, '上限まで採った人がいて、超えた人はいない');
+  assert.ok(world.day >= 3);
+});
+
+test('掟：交換レートを決めると、品薄でも商人でも、同じ割合になる', () => {
+  const world = createWorld(8);
+  const [haru, , sora] = world.agents;
+  world.market = { food: 2, wood: 20, stardust: 0 };
+  for (const [level, wood, expected] of [[1, 6, 2], [2, 8, 2], [2, 5, null]] as const) {
+    world.laws = [law('rate', level)];
+    for (const agent of [haru!, sora!]) {
+      agent.inventory = { food: 0, wood, stardust: 0 };
+      const deal = bestExchange(world, agent);
+      assert.equal(deal?.takeAmount ?? null, expected, `${agent.name} 食料1＝木材${level}`);
+      if (deal) assert.equal(deal.giveAmount, deal.takeAmount * level);
+    }
+  }
+  haru!.inventory = { food: 8, wood: 0, stardust: 0 };
+  assert.deepEqual(bestExchange(world, haru!), { give: 'food', giveAmount: 3, take: 'wood', takeAmount: 6 });
+});
+
+test('掟：余る食料を蔵へ納め、食べ物のない人に朝配る。食料の合計は変わらない', () => {
+  const world = createWorld(8);
+  run(world, DAY_SECONDS / DT + 1);
+  world.laws = [law('reserve', 2), law('ration', 1)];
+  [6, 4, 3, 0, 0].forEach((food, i) => (world.agents[i]!.inventory.food = food));
+  while (world.asleepAt === null) run(world, 1);
+  assert.deepEqual(world.agents.map((a) => a.inventory.food), [4, 3, 3, 0, 0]);
+  assert.equal(world.granary, 3);
+  world.granary = 1;
+  while (world.phase === 'night') run(world, 1);
+  assert.equal(world.granary, 0);
+  assert.deepEqual(world.agents.map((a) => a.inventory.food), [3, 3, 3, 1, 1], '蔵が空なら、多く持つ人が出す');
+});
+
+test('掟のなかった頃のセーブデータも、続きから動く', () => {
+  const world = createWorld(5);
+  run(world, 3000);
+  const { laws, votedOn, granary, council: meeting, asleepAt, ...old } = JSON.parse(JSON.stringify(world));
+  assert.deepEqual([laws, votedOn, granary, meeting, asleepAt === undefined], [[], world.votedOn, 0, world.council, false]);
+  for (const a of old.agents) delete a.gathered;
+  for (const elapsed of [100, DAY_SECONDS - 10]) {
+    const loaded = restoreWorld(JSON.stringify({ ...old, version: 1, phase: 'day', elapsed }));
+    assert.equal(loaded.version, 2);
+    const day = loaded.day;
+    run(loaded, DAY_STEPS + 400);
+    assert.ok(loaded.day > day);
+  }
+  assert.throws(() => restoreWorld('{"version":3,"agents":[]}'), /形式/);
 });
 
 test('sim は LLM を知らず、llm はゲームを知らない（読み込みの向き）', () => {

@@ -1,5 +1,6 @@
 import type { Exchange, ResourceType } from '../../shared/types.ts';
 import { CARRY_MAX, MARKET_BASE } from '../../shared/balance.ts';
+import { lawLevel } from './laws.ts';
 import { clamp, type Agent, type World } from './state.ts';
 
 /** 市場。在庫が少ない物ほど高くなる。 */
@@ -30,12 +31,23 @@ export function bestExchange(world: World, agent: Agent): Exchange | null {
   if (lack(take) <= 0 && (lack(take) < -1 || spare < 3)) return null;
   const give: ResourceType | null = spare > 0 ? other : have.stardust > 0 ? 'stardust' : null;
   if (!give) return null;
+  const rate = lawLevel(world, 'rate');
+  if (rate > 0 && give !== 'stardust') return fixedExchange(world, agent, give, take, spare, rate);
 
   const giveAmount = give === 'stardust' ? 1 : Math.min(spare, 3);
   const skill = agent.job === 'merchant' ? 1.3 : 1;
   const fair = giveAmount * (valueOf(world, give) / valueOf(world, take)) * skill;
   const takeAmount = Math.min(Math.max(1, Math.round(fair)), Math.floor(world.market[take]), CARRY_MAX - have[take]);
   return takeAmount >= 1 ? { give, giveAmount, take, takeAmount } : null;
+}
+
+/** 掟で決まった割合（食料1つ＝木材 rate つ）での交換。商人の腕も、品薄も関係しない */
+function fixedExchange(world: World, agent: Agent, give: 'food' | 'wood', take: 'food' | 'wood', spare: number, rate: number): Exchange | null {
+  const [giveEach, takeEach] = give === 'food' ? [1, rate] : [rate, 1];
+  const room = CARRY_MAX - agent.inventory[take];
+  // 掟で値段が決まっていても、手元に残したい量までは手放さない
+  const sets = Math.min(Math.floor(Math.min(spare, 4) / giveEach), Math.floor(world.market[take] / takeEach), Math.floor(room / takeEach));
+  return sets >= 1 ? { give, giveAmount: sets * giveEach, take, takeAmount: sets * takeEach } : null;
 }
 
 export function applyExchange(world: World, agent: Agent, deal: Exchange): void {

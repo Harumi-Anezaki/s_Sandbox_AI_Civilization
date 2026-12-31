@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Command } from '../shared/protocol.ts';
 import { Api } from './api.ts';
 import { readConfig } from './config.ts';
+import { ClaudeCliClient } from './llm/claude-cli.ts';
 import { LlmClient } from './llm/client.ts';
 import { LlmService } from './llm/service.ts';
 import { Session } from './session.ts';
@@ -21,7 +22,7 @@ for (const warning of warnings) console.warn(`[設定] ${warning}`);
 mkdirSync(DATA_DIR, { recursive: true });
 
 const llm = new LlmService({
-  client: config.llm ? new LlmClient(config.llm) : null,
+  client: !config.llm ? null : config.llm.provider === 'claude' ? new ClaudeCliClient(config.llm) : new LlmClient(config.llm),
   concurrency: config.concurrency,
 });
 llm.pause();

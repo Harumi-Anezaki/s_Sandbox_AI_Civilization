@@ -4,7 +4,7 @@ import type { LlmTask } from '../llm/queue.ts';
 import { isStarving } from '../sim/planner.ts';
 import { findAgent, minuteOfDay, type Agent, type Experience, type Signal, type Talk, type TalkScript, type World } from '../sim/state.ts';
 import { provideScript } from '../sim/talks.ts';
-import { digestDay } from './digest.ts';
+import { Evening } from './evening.ts';
 import type { MemoryBook } from './memory.ts';
 import { goalPrompt, talkPrompt } from './prompts.ts';
 import { readGoal, readTalk, type TalkReply } from './replies.ts';
@@ -52,6 +52,7 @@ export class Director {
   #usage: Usage = { calls: 0, goals: {}, talks: 0, talkTimeouts: 0 };
   /** LLM が使えなくて、まだ目標を頼めていないキャラ。使えるようになったら頼む */
   #owed = new Map<AgentId, boolean>();
+  #evening: Evening;
 
   constructor(world: World, book: MemoryBook, llm: LlmPort, dailyLimit: number, hooks: DirectorHooks) {
     this.#world = world;
@@ -59,6 +60,12 @@ export class Director {
     this.#llm = llm;
     this.#dailyLimit = dailyLimit;
     this.#hooks = hooks;
+    this.#evening = new Evening(world, book, {
+      call: (task, onText) => this.#call(task, onText),
+      cancel: (key) => this.#llm.cancel(key),
+      report: (usable) => this.#llm.report(usable),
+      memory: (agentId) => this.#hooks.memory(agentId),
+    });
   }
 
   get callsToday(): number {
@@ -77,6 +84,7 @@ export class Director {
 
   handle(signals: Signal[]): void {
     for (const signal of signals) this.#handleOne(signal);
+    this.#evening.flush();
   }
 
   #handleOne(signal: Signal): void {
@@ -112,14 +120,20 @@ export class Director {
       case 'talk_dropped':
         this.#llm.cancel(`talk:${signal.talkId}`);
         break;
+      case 'council_wanted':
+        this.#evening.askCouncil();
+        break;
+      case 'council_timeout':
+        this.#evening.standIn();
+        break;
       case 'night_started':
-        // 翌朝の目標は夜のうちに頼むので、1日の回数は夜の始まりで数え直す
-        this.#usage = { calls: 0, goals: {}, talks: 0, talkTimeouts: 0 };
         this.#owed.clear();
-        for (const agent of this.#world.agents) {
-          digestDay(this.#book, agent.id, signal.day);
-          this.#hooks.memory(agent.id);
-        }
+        this.#evening.nightfall();
+        break;
+      case 'bedtime':
+        // 翌朝の目標は眠っている間に頼むので、1日の回数はここで数え直す
+        this.#usage = { calls: 0, goals: {}, talks: 0, talkTimeouts: 0 };
+        this.#evening.writeDiaries(signal.day);
         break;
       case 'day_started':
         break;

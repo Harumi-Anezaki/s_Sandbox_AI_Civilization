@@ -1,5 +1,6 @@
 import { MAX_DAYS_LIMIT } from '../shared/balance.ts';
 import { MAX_CONCURRENCY } from './llm/queue.ts';
+import type { ClaudeCliOptions } from './llm/claude-cli.ts';
 import type { ClientOptions } from './llm/client.ts';
 
 /** 環境変数を読み、危ない値は範囲内に直す。 */
@@ -10,7 +11,7 @@ export interface Config {
   /** 0 なら、画面を閉じても止めない */
   autoPauseSeconds: number;
   /** null なら LLM を使わない */
-  llm: ClientOptions | null;
+  llm: ClientOptions | ({ provider: 'claude' } & ClaudeCliOptions) | null;
   concurrency: number;
   dailyLimit: number;
 }
@@ -50,11 +51,15 @@ export function readConfig(env: Record<string, string | undefined>): { config: C
   };
 }
 
-function readLlm(read: (key: string) => string | undefined, warnings: string[]): ClientOptions | null {
+function readLlm(read: (key: string) => string | undefined, warnings: string[]): Config['llm'] {
   const name = (read('LLM_PROVIDER') ?? 'lmstudio').toLowerCase();
   if (name === 'off') return null;
+  if (name === 'claude') {
+    // LM Studio 用のモデル名が残っていても動くように、CLI のモデルは別の変数にする
+    return { provider: 'claude', model: read('LLM_CLAUDE_MODEL') ?? 'haiku', path: read('LLM_CLAUDE_PATH') ?? '' };
+  }
   if (name !== 'lmstudio' && name !== 'ollama') {
-    warnings.push(`LLM_PROVIDER=${name} は使えません（lmstudio / ollama / off）。LLM なしで動かします`);
+    warnings.push(`LLM_PROVIDER=${name} は使えません（lmstudio / ollama / claude / off）。LLM なしで動かします`);
     return null;
   }
   const preset = PROVIDERS[name];

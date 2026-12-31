@@ -25,11 +25,11 @@ test('設定：危ない値は範囲内に直し、何も書かなければ LM S
   const plain = readConfig({});
   assert.deepEqual(plain.warnings, []);
   assert.equal(plain.config.llm?.provider, 'lmstudio');
-  assert.equal(plain.config.llm?.baseUrl, 'http://127.0.0.1:1234/v1');
+  assert.equal((plain.config.llm as { baseUrl: string }).baseUrl, 'http://127.0.0.1:1234/v1');
   assert.deepEqual([plain.config.concurrency, plain.config.maxDays, plain.config.dailyLimit], [1, 10, 24]);
   const wild = readConfig({ LLM_CONCURRENCY: '50', MAX_DAYS: '99999', LLM_DAILY_LIMIT: '-1', PORT: 'abc', LLM_PROVIDER: 'ollama' });
   assert.deepEqual([wild.config.concurrency, wild.config.maxDays, wild.config.dailyLimit, wild.config.port], [2, 100, 0, 8780]);
-  assert.equal(wild.config.llm?.baseUrl, 'http://127.0.0.1:11434/v1');
+  assert.equal((wild.config.llm as { baseUrl: string }).baseUrl, 'http://127.0.0.1:11434/v1');
   assert.equal(wild.warnings.length, 5);
   assert.equal(readConfig({ LLM_PROVIDER: 'off' }).config.llm, null);
   assert.equal(readConfig({ LLM_PROVIDER: 'cloud' }).config.llm, null);

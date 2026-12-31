@@ -3,69 +3,103 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0d1636" />
     <title>箱庭文明</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236f9a55'/%3E%3Ccircle cx='12' cy='13' r='7' fill='%232f6142'/%3E%3Cpath d='M23 9l2 5 5 1-4 3 1 6-4-3-5 3 2-6-4-3 5-1z' fill='%23ffd45e'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23142150'/%3E%3Cpath d='M4 15c5-3 19-3 24 0-2 3-5 4-7 8l-3 5-3-3-3 2-2-5c-2-3-4-4-6-7z' fill='%238a5f43'/%3E%3Cpath d='M4 15c5-4 19-4 24 0-5 3-19 3-24 0z' fill='%2386b25a'/%3E%3Cpath d='M11 14V9m0 0a4 4 0 1 1 0-1z' stroke='%233a7f55' stroke-width='2' fill='%233a7f55'/%3E%3Cpath d='M23 3l1 3 3 1-3 1-1 3-1-3-3-1 3-1z' fill='%23ffe7a6'/%3E%3C/svg%3E"
     />
   </head>
-  <body>
-    <div class="app">
-      <main class="stage">
-        <header class="bar">
-          <div class="clock">
-            <strong id="day">–</strong>
-            <span id="time">--:--</span>
-            <span class="limit" id="limit"></span>
-          </div>
-          <div class="sky" aria-hidden="true"><i id="sun"></i></div>
-          <button id="pause" class="primary" type="button">一時停止</button>
-          <div class="llm" id="llm" role="status">
-            <i class="lamp"></i>
-            <div>
-              <span id="llm-state">確認中</span>
-              <small id="llm-detail"></small>
-            </div>
-          </div>
-        </header>
+  <body class="opening">
+    <svg class="icons" aria-hidden="true">
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.5 5.5v13L19 12z" fill="currentColor" /></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><rect x="3" y="7" width="12" height="10" rx="2" /><path d="m15 11 6-3.2v8.4L15 13" /></symbol>
+      <symbol id="i-island" viewBox="0 0 24 24"><path d="M2.5 10.5c4-3 15-3 19 0-1.6 2.2-4.2 2.8-5.6 5.4L13.6 20l-2.4-2.4-2 1.2-1.7-3.6c-1.2-2.4-3.6-2.6-5-4.7Z" /><path d="M9 8.4V4.6m0 0a2 2 0 1 1 .1 0" /></symbol>
+      <symbol id="i-veil" viewBox="0 0 24 24"><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" /><circle cx="12" cy="12" r="2.7" /></symbol>
+      <symbol id="i-wide" viewBox="0 0 24 24"><path d="M4 9V4.5h5M20 9V4.5h-5M4 15v4.5h5M20 15v4.5h-5" /></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.2" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+      <symbol id="i-wilt" viewBox="0 0 24 24"><path d="M9 21c0-7 .5-11.5 3-14.5 1.6-1.9 4.4-1.6 5.4.4.7 1.5.3 3-.4 4.3" /><path d="M17.2 11.5c1.6.8 1.9 2.5 1 4-1.6-.8-2-2.5-1-4ZM14 8.5c1.5 1.1 1.5 2.8.300 4.1-1.4-1.1-1.5-2.9-.3-4.1ZM8.9 15.5c-1.8-1.7-3.5-1.9-5-1.3 1 1.9 2.9 2.6 4.9 2.3" /></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="M9.5 9.5 11 14l4.5 1.5L11 17l-1.5 4.5L8 17l-4.5-1.5L8 14z" fill="currentColor" /><path d="m13 11 7.5-7.5M16.5 12.5l4-4M11.5 7.5l4-4" /></symbol>
+      <symbol id="i-paper" viewBox="0 0 24 24"><path d="M6 4.5h12v15l-3-2-3 2-3-2-3 2z" /><path d="M9 9h6M9 12.5h4" /></symbol>
+      <symbol id="i-food" viewBox="0 0 24 24"><path d="M12 4c2.2 0 8.5 10.2 8.5 13 0 2.6-3.5 3-8.5 3s-8.5-.4-8.5-3C3.5 14.2 9.8 4 12 4Z" /><path d="M9 20v-4.5h6V20" /></symbol>
+      <symbol id="i-wood" viewBox="0 0 24 24"><path d="M7 7.5h11.5M7 16.5h11.5" /><ellipse cx="7" cy="12" rx="3" ry="4.5" /><path d="M18.5 7.5c1.7 0 3 2 3 4.5s-1.3 4.5-3 4.5M7 10.8v2.4M13 11h4" /></symbol>
+      <symbol id="i-stardust" viewBox="0 0 24 24"><path d="m12 3 5 7-5 11-5-11zM7 10h10M12 3v18" /></symbol>
+    </svg>
 
-        <div class="map" id="map-box">
-          <canvas id="map" aria-label="村のマップ。キャラを押すと、右側に詳しい様子が出る"></canvas>
-          <div class="notice" id="notice" role="alert" hidden>
-            <p id="notice-text"></p>
-            <div class="row">
-              <button id="extend" class="primary" type="button">5日延ばして続ける</button>
-              <button id="continue" class="primary" type="button">再開する</button>
-            </div>
-          </div>
+    <main class="scene" id="map-box">
+      <canvas id="map" aria-label="空に浮かぶ島の村。キャラを押すと、くわしい様子が出る"></canvas>
+      <div class="tags" id="tags"></div>
+      <div class="shade" aria-hidden="true"></div>
+      <div class="banner" id="banner" role="status"></div>
+      <p class="thought" id="thought" aria-live="polite"></p>
+      <div class="thought" id="motion" aria-live="polite"></div>
+      <div class="notice" id="notice" role="alert" hidden>
+        <strong id="notice-title"></strong>
+        <p id="notice-text"></p>
+        <button id="extend" class="primary" type="button">5日延ばして続ける</button>
+        <button id="continue" class="primary" type="button">再開する</button>
+      </div>
+    </main>
+
+    <p class="waiting" id="waiting" role="status">島を準備しています…</p>
+
+    <div class="hud" id="hud">
+      <header class="calendar">
+        <h1>箱庭文明</h1>
+        <div class="today">
+          <strong id="day">–</strong>
+          <p><span id="time">--:--</span><span id="phase"></span></p>
         </div>
+        <div class="timeline" aria-hidden="true"><i id="sun"></i></div>
+        <p class="limit" id="limit"></p>
+      </header>
 
-        <div class="below">
-          <section class="god" aria-labelledby="god-title">
-            <h2 id="god-title">出来事を起こす</h2>
-            <div class="row">
-              <button id="crisis" type="button">食料危機</button>
-              <button id="stardust" type="button">星のかけらを降らせる</button>
-            </div>
-            <form id="rumor">
-              <label for="rumor-text">掲示板に噂を貼る</label>
-              <div class="row">
-                <input id="rumor-text" type="text" maxlength="80" autocomplete="off" placeholder="例：市場の値段が、もうすぐ上がるらしい" />
-                <button type="submit">貼る</button>
-              </div>
-            </form>
-            <p class="problem" id="problem" role="alert"></p>
-            <button id="restart" class="quiet" type="button">新しい世界を始める</button>
-          </section>
-          <section class="log" aria-labelledby="log-title">
-            <h2 id="log-title">村の出来事</h2>
-            <ol id="log"></ol>
-          </section>
+      <section class="chronicle" aria-label="村の掟と記録">
+        <div class="laws" id="laws" hidden>
+          <h2>村の掟</h2>
+          <ul id="law-list"></ul>
         </div>
-      </main>
+        <h2 id="log-title">村の記録</h2>
+        <ol id="log"></ol>
+      </section>
 
-      <aside class="panel" aria-label="キャラの様子">
-        <nav class="people" id="people" aria-label="キャラを選ぶ"></nav>
+      <div class="system">
+        <div class="llm" id="llm" role="status">
+          <span><i class="lamp"></i><b id="llm-state">確認中</b></span>
+          <small id="llm-detail"></small>
+        </div>
+        <div class="tools" id="tools">
+          <button id="pause" type="button" title="一時停止"><svg><use href="#i-pause" /></svg></button>
+          <button id="camera" type="button"><svg><use href="#i-camera" /></svg><span id="camera-mode"></span></button>
+          <button id="veil" type="button" title="文字を隠して眺める（H）" aria-label="文字を隠して眺める"><svg><use href="#i-veil" /></svg></button>
+          <button id="wide" type="button" title="全画面にする（F）" aria-label="全画面にする"><svg><use href="#i-wide" /></svg></button>
+          <details class="menu" id="menu">
+            <summary title="そのほか" aria-label="そのほか"><svg><use href="#i-more" /></svg></summary>
+            <button id="restart" type="button">新しい世界を始める</button>
+          </details>
+        </div>
+      </div>
+
+      <nav class="cast" id="people" aria-label="キャラを選ぶ"></nav>
+
+      <section class="hand" aria-label="出来事を起こす">
+        <form id="rumor" hidden>
+          <label for="rumor-text">掲示板に噂を貼る</label>
+          <input id="rumor-text" type="text" maxlength="80" autocomplete="off" placeholder="例：市場の値段が、もうすぐ上がるらしい" />
+          <button type="submit">貼る</button>
+        </form>
+        <p class="problem" id="problem" role="alert"></p>
+        <div class="charms">
+          <button id="crisis" type="button"><i><svg><use href="#i-wilt" /></svg></i><span id="crisis-label">食料危機</span></button>
+          <button id="stardust" type="button"><i><svg><use href="#i-star" /></svg></i><span>星を降らせる</span></button>
+          <button id="rumor-open" type="button" aria-expanded="false" aria-controls="rumor"><i><svg><use href="#i-paper" /></svg></i><span>噂を貼る</span></button>
+        </div>
+      </section>
+
+      <aside class="sheet" id="sheet" aria-label="キャラの様子" hidden>
+        <button class="close" id="sheet-close" type="button" title="閉じる（Esc）" aria-label="閉じる"><svg><use href="#i-close" /></svg></button>
         <div class="person" id="person"></div>
       </aside>
     </div>

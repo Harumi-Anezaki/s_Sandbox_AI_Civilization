@@ -1,4 +1,5 @@
-import type { Activity, GoalKind, Job, ResourceType } from './types.ts';
+import { RESERVE_KEEP } from './balance.ts';
+import type { GoalKind, Job, LawKind, Motion, ResourceType } from './types.ts';
 
 /** 画面とプロンプトの両方で使う日本語の呼び名。 */
 
@@ -25,17 +26,23 @@ export const GOAL_NAME: Record<GoalKind, string> = {
   rest: '休む',
 };
 
-export const ACTIVITY_NAME: Record<Activity, string> = {
-  idle: '考え中',
-  walking: '移動中',
-  gathering: '採取中',
-  eating: '食事中',
-  trading: '交換中',
-  reading: '掲示板を読んでいる',
-  waiting: '話し始めるところ',
-  talking: '会話中',
-  sleeping: '睡眠中',
+export const LAW_NAME: Record<LawKind, string> = {
+  reserve: '備蓄',
+  limit: '採取の上限',
+  rate: '交換レート',
+  ration: '配給',
 };
+
+/** 掟の中身。「〜ことにする」と続けられる形にそろえる（提案のせりふにも使うため） */
+export function motionText({ kind, level }: Motion): string {
+  if (level === 0) return `「${LAW_NAME[kind]}」の掟をやめる`;
+  switch (kind) {
+    case 'reserve': return `夜に、食料を${RESERVE_KEEP + 1}つ以上持つ人は、${level}つを蔵に納める`;
+    case 'limit': return `畑と森では、それぞれ1人1日${level}つまでしか採らない`;
+    case 'rate': return `市場では、食料1つを木材${level}つと換える`;
+    case 'ration': return `毎朝、食料のない人に${level}つずつ配る`;
+  }
+}
 
 export function formatClock(minute: number): string {
   const m = Math.floor(minute) % 1440;

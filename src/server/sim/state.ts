@@ -1,6 +1,6 @@
 import type {
-  Activity, AgentId, Bubble, Decider, Exchange, Goal, Job, LogKind, MemoryKind, MemorySource,
-  Notice, Pile, ResourceType, Thought, Vec,
+  Activity, AgentId, Bubble, Decider, Exchange, Goal, Job, Law, LogKind, MemoryKind, MemorySource,
+  Motion, Notice, Pile, ResourceType, Thought, Vec,
 } from '../../shared/types.ts';
 import { DAY_SECONDS, NIGHT_MIN_SECONDS, SLEEP_MINUTE, WAKE_MINUTE } from '../../shared/balance.ts';
 
@@ -24,6 +24,8 @@ export type Step =
   | { kind: 'read'; seconds: number }
   | { kind: 'pick'; pileId: number; left: number; seconds: number }
   | { kind: 'meet'; targetId: AgentId; seconds: number }
+  /** たき火を囲んで、村の集まりに出る */
+  | { kind: 'attend' }
   | { kind: 'sleep' };
 
 export interface TimedBubble extends Bubble {
@@ -63,6 +65,8 @@ export interface Agent {
   marketAfter: number;
   /** 採りに行って空だった場所。world.clock がこの値になるまで、代役は選ばない */
   emptyUntil: { food: number; wood: number };
+  /** 今日、畑と森で採った数。採取の上限の掟で使う */
+  gathered: { food: number; wood: number };
   knownPiles: number[];
   readNotices: number[];
 }
@@ -105,8 +109,31 @@ export interface Talk {
   lineUntil: number;
 }
 
+/** 村の集まりの台本。提案する人の話、ほかの全員の票とひとこと */
+export interface CouncilScript {
+  motion: Motion;
+  speech: string;
+  votes: { voter: AgentId; agree: boolean; say: string }[];
+  by: Decider;
+}
+
+export interface Council {
+  proposerId: AgentId;
+  /** 台本がまだなければ null */
+  script: CouncilScript | null;
+  /** 全員がたき火に集まったか */
+  opened: boolean;
+  /** 台本を待つ限界。world.clock の値 */
+  deadline: number;
+  timeoutSent: boolean;
+  /** 話し終えた、または話している所。0 が提案、1 からが票。始まる前は -1 */
+  line: number;
+  lineUntil: number;
+}
+
 export interface World {
-  version: 1;
+  /** 2 で、掟と村の集まりが加わった */
+  version: 2;
   rng: number;
   /** 始まってからの秒。一時停止中は進まない */
   clock: number;
@@ -120,6 +147,13 @@ export interface World {
   crisisUntil: number;
   piles: Pile[];
   notices: Notice[];
+  laws: Law[];
+  /** 掟の種類ごとに、最後に票を取った日 */
+  votedOn: Partial<Record<Motion['kind'], number>>;
+  granary: number;
+  council: Council | null;
+  /** 今の夜に、みんなが眠った時の elapsed。まだ起きていれば null */
+  asleepAt: number | null;
   agents: Agent[];
   talks: Talk[];
   /** 今近くにいる組。近づいた瞬間に1回だけ会話の判定をするために使う */
@@ -137,7 +171,11 @@ export type Signal =
   | { type: 'talk_started'; talkId: number }
   | { type: 'talk_timeout'; talkId: number }
   | { type: 'talk_dropped'; talkId: number }
+  | { type: 'council_wanted' }
+  | { type: 'council_timeout' }
   | { type: 'night_started'; day: number }
+  /** 集まりが終わり、みんなが眠った。1日の出来事は、ここで出そろう */
+  | { type: 'bedtime'; day: number }
   | { type: 'day_started'; day: number };
 
 export function rand(world: World): number {
@@ -157,8 +195,11 @@ export function minuteOfDay(world: World): number {
   if (world.phase === 'day') {
     return WAKE_MINUTE + Math.min(world.elapsed / DAY_SECONDS, 1) * (SLEEP_MINUTE - WAKE_MINUTE);
   }
-  const night = 1440 - SLEEP_MINUTE + WAKE_MINUTE - 1;
-  return (SLEEP_MINUTE + Math.min(world.elapsed / NIGHT_MIN_SECONDS, 1) * night) % 1440;
+  // 集まりの間はゆっくり進め、眠ったら朝まで早回しにする
+  const talked = Math.min((world.asleepAt ?? world.elapsed) * 2, 120);
+  if (world.asleepAt === null) return SLEEP_MINUTE + talked;
+  const rest = 1440 - SLEEP_MINUTE + WAKE_MINUTE - 1 - talked;
+  return (SLEEP_MINUTE + talked + Math.min((world.elapsed - world.asleepAt) / NIGHT_MIN_SECONDS, 1) * rest) % 1440;
 }
 
 export function findAgent(world: World, id: AgentId): Agent {

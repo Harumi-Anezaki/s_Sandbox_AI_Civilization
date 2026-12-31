@@ -28,7 +28,8 @@ def prepare(demo):
 
 def run(demo):
     demo.wait(1)
-    demo.click("#people button:has-text('ソラ')", after=1.2)
+    demo.click("#people [data-id=sora]", after=1.2)
+    demo.click("#rumor-open", after=0.6)
     demo.type("#rumor-text", "市場の値段が上がるらしい", after=0.2)
     demo.click("#rumor button[type=submit]", after=1)
     demo.click("#stardust", after=4)

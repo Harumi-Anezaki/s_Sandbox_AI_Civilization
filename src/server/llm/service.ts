@@ -1,12 +1,12 @@
 import type { LlmState, LlmView } from '../../shared/protocol.ts';
-import { NotReadyError, type LlmClient } from './client.ts';
+import { NotReadyError, type ChatClient } from './client.ts';
 import { LlmQueue, type LlmTask, type TaskResult } from './queue.ts';
 
 /** 接続の状態を見張り、使えない時は依頼を受けない。連続で失敗したら、しばらく LLM を切り離す。 */
 
 export interface ServiceOptions {
   /** null なら、LLM を使わずにルールベースだけで動かす */
-  client: LlmClient | null;
+  client: ChatClient | null;
   concurrency: number;
   gapMs?: number;
   timeoutMs?: number;
@@ -19,7 +19,7 @@ const MAX_WAITING = 12;
 const TIMES_KEPT = 20;
 
 export class LlmService {
-  #client: LlmClient | null;
+  #client: ChatClient | null;
   #queue: LlmQueue;
   #state: LlmState;
   #recheckMs: number;

@@ -159,6 +159,11 @@ export class SaveFile {
     for (const id of ids) update.run(by, id);
   }
 
+  /** 代役の要約を、LLM が書いた日記に差し替える */
+  rewriteMemory(id: number, text: string, source: Memory['source']): void {
+    this.#db.prepare('UPDATE memories SET text = ?, source = ? WHERE id = ?').run(text, source, id);
+  }
+
   deleteMemory(id: number): void {
     this.#db.prepare('DELETE FROM memories WHERE id = ?').run(id);
   }

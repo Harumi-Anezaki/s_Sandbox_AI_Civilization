@@ -1,5 +1,5 @@
 import type {
-  Activity, AgentId, Bubble, Goal, Job, LogEntry, Notice, Pile, ResourceType, Thought,
+  Activity, AgentId, Bubble, Decider, Goal, Job, Law, LogEntry, Motion, Notice, Pile, ResourceType, Thought,
 } from './types.ts';
 
 /** サーバーと画面がやり取りするデータの型。 */
@@ -8,7 +8,7 @@ export type LlmState = 'off' | 'checking' | 'ready' | 'not_loaded' | 'no_model' 
 
 export interface LlmView {
   state: LlmState;
-  provider: 'lmstudio' | 'ollama' | null;
+  provider: 'lmstudio' | 'ollama' | 'claude' | null;
   model: string;
   running: { label: string; seconds: number }[];
   waiting: number;
@@ -41,6 +41,16 @@ export interface AgentView {
   goal: Goal;
 }
 
+/** 夜の、たき火を囲んだ村の集まり */
+export interface CouncilView {
+  proposerId: AgentId;
+  /** 提案の中身。まだ考えている間は null */
+  motion: Motion | null;
+  by: Decider | null;
+  yes: number;
+  no: number;
+}
+
 export type PauseReason = 'user' | 'max_days' | 'no_viewer';
 
 /** 毎秒10回届く、世界の今の様子 */
@@ -55,6 +65,11 @@ export interface Frame {
   crisis: boolean;
   piles: Pile[];
   notices: Notice[];
+  laws: Law[];
+  /** 掟で納めた、蔵の食料 */
+  granary: number;
+  /** 全員が集まってから、結果が決まるまでの間だけ入る */
+  council: CouncilView | null;
   agents: AgentView[];
   llm: LlmView;
 }

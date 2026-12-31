@@ -3,6 +3,8 @@ import {
   CARRY_MAX, EAT_AT, EAT_UNTIL, FAINT_HUNGER, FOOD_VALUE, GATHER_BATCH, GATHER_SECONDS, TALK_DISTANCE,
 } from '../../shared/balance.ts';
 import { RESOURCE_NAME } from '../../shared/labels.ts';
+import { CAMPFIRE } from '../../shared/map.ts';
+import { gatherLeft } from './laws.ts';
 import { applyExchange, bestExchange } from './market.ts';
 import { distance, walkTowards } from './movement.ts';
 import { clamp, findAgent, speak, type Agent, type Experience, type Signal, type Step, type World } from './state.ts';
@@ -47,6 +49,10 @@ export function runStep(world: World, agent: Agent, dt: number, out: Signal[]): 
       return pick(world, agent, step, dt, out);
     case 'meet':
       return meet(world, agent, step, dt);
+    case 'attend':
+      agent.activity = 'meeting';
+      agent.facing = CAMPFIRE.x >= agent.position.x ? 1 : -1;
+      return false;
     case 'sleep':
       agent.activity = 'sleeping';
       return false;
@@ -72,14 +78,16 @@ function gather(world: World, agent: Agent, step: StepOf<'gather'>, dt: number, 
   const place = step.resource === 'food' ? '畑' : '森';
   const name = RESOURCE_NAME[step.resource];
   const full = agent.inventory[step.resource] >= CARRY_MAX;
+  const banned = gatherLeft(world, agent, step.resource) <= 0;
 
-  if (step.left > 0 && !full && world.stocks[step.resource] >= 1) {
+  if (step.left > 0 && !full && !banned && world.stocks[step.resource] >= 1) {
     step.progress += (dt / GATHER_SECONDS) * workSpeed(agent, step.resource);
     if (step.progress >= 1) {
       step.progress -= 1;
       step.left -= 1;
       world.stocks[step.resource] -= 1;
       agent.inventory[step.resource] += 1;
+      agent.gathered[step.resource] += 1;
     }
     return false;
   }
@@ -87,6 +95,9 @@ function gather(world: World, agent: Agent, step: StepOf<'gather'>, dt: number, 
   const got = GATHER_BATCH - step.left;
   if (got > 0) {
     remember(out, agent, { text: `${place}で${name}を${got}つ集めた`, importance: 2 });
+  } else if (banned) {
+    speak(world, agent, '今日の分は、もう採ったんだった', 3);
+    remember(out, agent, { text: `掟があるので、今日はもう${name}を採れなかった`, importance: 4 });
   } else if (!full) {
     agent.emptyUntil[step.resource] = world.clock + EMPTY_COOLDOWN;
     speak(world, agent, `${name}が残っていない…`, 3);

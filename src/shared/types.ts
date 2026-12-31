@@ -41,6 +41,7 @@ export type Activity =
   | 'reading'
   | 'waiting'
   | 'talking'
+  | 'meeting'
   | 'sleeping';
 
 export interface Thought {
@@ -52,8 +53,8 @@ export interface Thought {
 
 export interface Bubble {
   text: string;
-  /** say:せりふ wait:会話の生成待ち */
-  tone: 'say' | 'wait';
+  /** say:せりふ wait:会話の生成待ち yes・no:村の集まりでの賛成・反対 */
+  tone: 'say' | 'wait' | 'yes' | 'no';
 }
 
 /** 地面に落ちている星のかけらの山 */
@@ -79,8 +80,24 @@ export interface Exchange {
   takeAmount: number;
 }
 
+/** 村の掟の種類。画面の「ルール」の印（代役）と紛れないように、村の決まりは「掟」と呼ぶ */
+export type LawKind = 'reserve' | 'limit' | 'rate' | 'ration';
+
+/** 掟の提案。level が 0 なら、今の掟をやめる提案 */
+export interface Motion {
+  kind: LawKind;
+  level: number;
+}
+
+/** 決まった掟。種類ごとに1つだけ */
+export interface Law extends Motion {
+  day: number;
+  proposerId: AgentId;
+}
+
 export type MemoryKind = 'event' | 'talk' | 'trade' | 'rumor' | 'summary';
-export type MemorySource = 'self' | 'told' | 'board' | 'digest';
+/** digest:ルールベースの要約 diary:LLM が書いた要約 */
+export type MemorySource = 'self' | 'told' | 'board' | 'digest' | 'diary';
 
 export interface Memory {
   id: number;
@@ -102,7 +119,7 @@ export interface Memory {
   digestedBy: number | null;
 }
 
-export type LogKind = 'talk' | 'trade' | 'god' | 'life' | 'day';
+export type LogKind = 'talk' | 'trade' | 'god' | 'life' | 'day' | 'law';
 
 export interface LogEntry {
   id: number;
@@ -110,7 +127,7 @@ export interface LogEntry {
   minute: number;
   kind: LogKind;
   text: string;
-  /** 会話の時だけ、せりふの一覧 */
+  /** 会話と村の集まりの時だけ、せりふの一覧 */
   lines: { speaker: string; text: string }[];
   by: Decider | null;
 }

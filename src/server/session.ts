@@ -1,5 +1,5 @@
 import { TICK_MS } from '../shared/balance.ts';
-import type { AgentView, Command, Frame, Hello, ServerEvents } from '../shared/protocol.ts';
+import type { AgentView, Command, CouncilView, Frame, Hello, ServerEvents } from '../shared/protocol.ts';
 import type { AgentId, Memory } from '../shared/types.ts';
 import type { LlmService } from './llm/service.ts';
 import { Director } from './mind/director.ts';
@@ -8,7 +8,7 @@ import { dropStardust, postNotice, startCrisis } from './sim/god-events.ts';
 import { GameLoop } from './sim/loop.ts';
 import { minuteOfDay, type Agent, type Signal, type World } from './sim/state.ts';
 import { dropWaitingTalks } from './sim/talks.ts';
-import { createWorld } from './sim/world.ts';
+import { createWorld, restoreWorld } from './sim/world.ts';
 import { SaveFile } from './store/db.ts';
 
 /** 1つのセーブデータを開いてから閉じるまで。世界・記憶・指揮・ループを組み立てる。 */
@@ -71,8 +71,7 @@ export class Session {
   #openWorld(): World {
     const state = this.#save.loadState();
     if (!state) return createWorld(Date.now());
-    const world = JSON.parse(state) as World;
-    if (world.version !== 1) throw new Error('セーブデータの形式が違うため読めません');
+    const world = restoreWorld(state);
     // 前回の終了時に返事を待っていた会話は、もう返事が来ない
     dropWaitingTalks(world, []);
     return world;
@@ -80,7 +79,7 @@ export class Session {
 
   #afterStep(signals: Signal[]): void {
     this.#director.handle(signals);
-    const milestone = signals.some((s) => s.type === 'night_started' || s.type === 'day_started');
+    const milestone = signals.some((s) => s.type === 'night_started' || s.type === 'bedtime' || s.type === 'day_started');
     if (milestone || this.#ticks % AUTOSAVE_TICKS === 0) this.save();
   }
 
@@ -155,10 +154,23 @@ export class Session {
       crisis: world.crisisUntil >= world.day,
       piles: world.piles,
       notices: world.notices,
+      laws: world.laws,
+      granary: world.granary,
+      council: viewCouncil(world.council),
       agents: world.agents.map(toView),
       llm: { ...this.#llm.view(), callsToday: this.#director.callsToday, dailyLimit: this.#dailyLimit },
     };
   }
+}
+
+function viewCouncil(council: World['council']): CouncilView | null {
+  if (!council?.opened) return null;
+  const { proposerId, script, line } = council;
+  // 話し始めるまでは、中身を明かさない。票は、その人が話し始めた分だけ数える
+  if (!script || line < 0) return { proposerId, motion: null, by: null, yes: 0, no: 0 };
+  const cast = script.votes.slice(0, line);
+  const yes = cast.filter((v) => v.agree).length;
+  return { proposerId, motion: script.motion, by: script.by, yes: yes + 1, no: cast.length - yes };
 }
 
 function toView(agent: Agent): AgentView {

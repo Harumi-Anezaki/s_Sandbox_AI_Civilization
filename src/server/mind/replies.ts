@@ -1,4 +1,5 @@
-import type { AgentId, Exchange, GoalKind, ResourceType } from '../../shared/types.ts';
+import type { AgentId, Exchange, GoalKind, Motion, ResourceType } from '../../shared/types.ts';
+import { DAY_DIGEST_CHARS } from '../../shared/balance.ts';
 import { hasKana, tidy } from './text.ts';
 
 /**
@@ -9,6 +10,8 @@ import { hasKana, tidy } from './text.ts';
 export const GOAL_KINDS: GoalKind[] = ['gather_food', 'gather_wood', 'pick_stardust', 'trade', 'socialize', 'rest'];
 const ITEMS: ResourceType[] = ['food', 'wood', 'stardust'];
 const MAX_LINES = 6;
+/** これより短い日記は、1日の要約の代わりにならない */
+const MIN_DIARY = 15;
 const MIN_LINES = 2;
 const MAX_TRADE = 5;
 const MAX_TRUST_CHANGE = 10;
@@ -110,6 +113,57 @@ export function readTalk(raw: string, a: Person, b: Person): TalkReply | null {
     memoryA: memory(data.memoryA, b),
     memoryB: memory(data.memoryB, a),
   };
+}
+
+/** 選べる提案の印。reserve2 は「備蓄を2つ」、reserve0 は「備蓄の掟をやめる」 */
+export const motionKey = (m: Motion): string => `${m.kind}${m.level}`;
+
+export interface CouncilReply {
+  motion: Motion;
+  speech: string;
+  votes: { voter: AgentId; agree: boolean; say: string }[];
+}
+
+/** 項目の名前に使えるのは英数字だけの接続先があるので、キャラは名前ではなく id で分ける */
+export function councilSchema(motions: Motion[], voters: Person[]): Record<string, unknown> {
+  const vote = object({ say: text, agree: { type: 'boolean' } });
+  return object({
+    motion: { type: 'string', enum: motions.map(motionKey) },
+    speech: text,
+    votes: object(Object.fromEntries(voters.map((v) => [v.id, vote]))),
+  });
+}
+
+/** 1人でも票が欠けていたら、多数決にならないので使わない */
+export function readCouncil(raw: string, motions: Motion[], voters: Person[]): CouncilReply | null {
+  const data = parseObject(raw);
+  const motion = motions.find((m) => motionKey(m) === data?.motion);
+  const speech = tidy(data?.speech, 64);
+  if (!data || !motion || !hasKana(speech) || typeof data.votes !== 'object' || data.votes === null) return null;
+  const votes: CouncilReply['votes'] = [];
+  for (const { id } of voters) {
+    const vote = (data.votes as Record<string, { say?: unknown; agree?: unknown } | undefined>)[id];
+    const say = tidy(vote?.say, 44);
+    if (typeof vote?.agree !== 'boolean' || !hasKana(say)) return null;
+    votes.push({ voter: id, agree: vote.agree, say });
+  }
+  return { motion, speech, votes };
+}
+
+export function diarySchema(people: Person[]): Record<string, unknown> {
+  return object(Object.fromEntries(people.map((p) => [p.id, text])));
+}
+
+/** 使える日記だけを返す。1人分も使えなければ null */
+export function readDiaries(raw: string, people: Person[]): Map<AgentId, string> | null {
+  const data = parseObject(raw);
+  if (!data) return null;
+  const diaries = new Map<AgentId, string>();
+  for (const { id } of people) {
+    const diary = tidy(data[id], DAY_DIGEST_CHARS);
+    if ([...diary].length >= MIN_DIARY && hasKana(diary)) diaries.set(id, diary);
+  }
+  return diaries.size > 0 ? diaries : null;
 }
 
 function readTrade(value: unknown): Exchange | null {

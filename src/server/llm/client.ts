@@ -2,6 +2,14 @@
 
 export type Provider = 'lmstudio' | 'ollama';
 
+/** 接続先ごとの違いを隠す、呼び出し側から見た形 */
+export interface ChatClient {
+  readonly provider: Provider | 'claude';
+  readonly model: string;
+  check(): Promise<Readiness>;
+  chat(request: ChatRequest, signal: AbortSignal): Promise<ChatReply>;
+}
+
 export interface ChatMessage {
   role: 'system' | 'user';
   content: string;
@@ -53,7 +61,7 @@ interface StreamChunk {
   error?: { message?: string } | string;
 }
 
-export class LlmClient {
+export class LlmClient implements ChatClient {
   readonly provider: Provider;
   readonly model: string;
   #baseUrl: string;

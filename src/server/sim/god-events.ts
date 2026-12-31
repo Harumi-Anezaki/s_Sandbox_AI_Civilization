@@ -25,6 +25,11 @@ export function startCrisis(world: World, out: Signal[]): void {
     });
     out.push({ type: 'goal_wanted', agentId: agent.id, why: 'event' });
   }
+  // 夕方に頼んだ集まりの台本は、危機を知らずに書かれている
+  if (world.council && world.phase === 'day') {
+    world.council.script = null;
+    out.push({ type: 'council_wanted' });
+  }
 }
 
 /** 星のかけらを、場所を選ばずに落とす。近くで見たキャラだけが気づく */

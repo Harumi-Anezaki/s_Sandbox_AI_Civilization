@@ -1,6 +1,6 @@
 import { formatClock } from '../../shared/labels.ts';
 import type { Memory } from '../../shared/types.ts';
-import { el } from './dom.ts';
+import { el, mark } from './dom.ts';
 
 /** 記憶の一覧。要約を開くと、もとになった記憶をたどれる。 */
 
@@ -9,6 +9,7 @@ const SOURCE_NAME: Record<Memory['source'], string> = {
   told: '聞いた話',
   board: '掲示板',
   digest: '要約',
+  diary: '日記',
 };
 
 /** memories は新しい順 */
@@ -26,7 +27,7 @@ export function memoryList(memories: Memory[], day: number): HTMLElement[] {
 }
 
 function group(title: string, rows: HTMLElement[], tag: 'ul' | 'div'): HTMLElement[] {
-  return rows.length ? [el('h3', {}, title), el(tag, { class: 'group' }, ...rows)] : [];
+  return rows.length ? [el('h4', {}, title), el(tag, { class: 'group' }, ...rows)] : [];
 }
 
 function eventRow(m: Memory): HTMLElement {
@@ -44,7 +45,7 @@ function digestRow(m: Memory, all: Memory[]): HTMLElement {
   return el(
     'details',
     { 'data-id': String(m.id) },
-    el('summary', {}, el('b', {}, period), el('span', {}, m.text)),
+    el('summary', {}, el('b', {}, period), el('span', {}, m.text, mark(m.source === 'diary' ? 'llm' : 'rule'))),
     el('ul', { class: 'group' }, ...originals.map((o) => (o.level === 0 ? eventRow(o) : el('li', {}, digestRow(o, all))))),
   );
 }

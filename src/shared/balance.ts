@@ -4,6 +4,7 @@
 export const TICK_MS = 100;
 /** 昼（6時〜20時）の長さ。実時間の秒 */
 export const DAY_SECONDS = 240;
+/** みんなが眠ってから、朝が来るまで。村の集まりは、この前に開く */
 export const NIGHT_MIN_SECONDS = 20;
 export const WAKE_MINUTE = 6 * 60;
 export const SLEEP_MINUTE = 20 * 60;
@@ -47,6 +48,19 @@ export const TALK_DISTANCE = 48;
 export const TALK_WAIT_SECONDS = 45;
 export const PAIR_COOLDOWN_SECONDS = 100;
 export const TALK_COOLDOWN_SECONDS = 28;
+
+// ---- 村の集まりと掟 ----
+/** 日が暮れるまでの残りがこの秒数になったら、集まりの台本を頼む。夜になってから待たせないため */
+export const COUNCIL_NOTICE_SECONDS = 55;
+/** 全員がたき火に集まった後で、台本を待つ限界 */
+export const COUNCIL_WAIT_SECONDS = 12;
+/** 最後の人が票を入れてから、結果が決まるまでの間 */
+export const COUNCIL_RESULT_SECONDS = 2.5;
+/** 掟ごとに選べる数。ゆるい方から並べる */
+export const LAW_LEVELS = { reserve: [1, 2], limit: [6, 4], rate: [1, 2], ration: [1, 2] } as const;
+/** 掟で出す時も、手元にこれだけの食料は残す */
+export const RESERVE_KEEP = 3;
+export const GRANARY_MAX = 20;
 
 // ---- 記憶 ----
 export const MEMORY_PER_DAY = 30;

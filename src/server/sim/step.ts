@@ -1,11 +1,13 @@
 import {
-  CRISIS_REGROW, DAY_SECONDS, FAINT_HUNGER, HUNGER_COLD_NIGHT, HUNGER_NIGHT, HUNGER_PER_DAY,
+  COUNCIL_NOTICE_SECONDS, CRISIS_REGROW, DAY_SECONDS, FAINT_HUNGER, HUNGER_COLD_NIGHT, HUNGER_NIGHT, HUNGER_PER_DAY,
   NIGHT_MIN_SECONDS, REGROW_PER_DAY, STOCK_MAX, THOUGHTS_KEPT, VISION, WOOD_PER_NIGHT,
 } from '../../shared/balance.ts';
 import { BOARD, campfireSeat, describePlace } from '../../shared/map.ts';
 import type { Goal } from '../../shared/types.ts';
 import { eatIfHungry, hasUnreadNotice, remember, runStep } from './activities.ts';
+import { callCouncil, updateCouncil } from './council.ts';
 import { detectEncounters } from './encounters.ts';
+import { handOut } from './laws.ts';
 import { settleMarket } from './market.ts';
 import { distance, keepApart, walkStep } from './movement.ts';
 import { chooseGoal, isStarving, readSteps, stepsFor } from './planner.ts';
@@ -22,12 +24,14 @@ export function stepWorld(world: World, dt: number): Signal[] {
   // 夜明けは、刻みの最初に扱う。最後の夜が終わった所で、朝を迎える前にループを止められるように
   if (nightIsOver(world)) startDay(world, out);
   const wasMorning = world.elapsed < DAY_SECONDS / 2;
+  const wasEarly = world.elapsed < DAY_SECONDS - COUNCIL_NOTICE_SECONDS;
   world.clock += dt;
   world.elapsed += dt;
 
   if (world.phase === 'day') {
     growResources(world, dt / DAY_SECONDS);
     if (wasMorning && world.elapsed >= DAY_SECONDS / 2) askGoals(world, 'midday', out);
+    if (wasEarly && world.elapsed >= DAY_SECONDS - COUNCIL_NOTICE_SECONDS) callCouncil(world, out);
     if (world.elapsed >= DAY_SECONDS) startNight(world, out);
   }
 
@@ -36,11 +40,12 @@ export function stepWorld(world: World, dt: number): Signal[] {
   keepApart(world, dt);
   detectEncounters(world, out);
   updateTalks(world, out);
+  if (world.phase === 'night') updateCouncil(world, out);
   return out;
 }
 
 export function nightIsOver(world: World): boolean {
-  return world.phase === 'night' && world.elapsed >= NIGHT_MIN_SECONDS;
+  return world.phase === 'night' && world.asleepAt !== null && world.elapsed >= world.asleepAt + NIGHT_MIN_SECONDS;
 }
 
 function askGoals(world: World, why: 'morning' | 'midday', out: Signal[]): void {
@@ -57,17 +62,18 @@ function growResources(world: World, dayFraction: number): void {
 function startNight(world: World, out: Signal[]): void {
   world.phase = 'night';
   world.elapsed = 0;
+  world.asleepAt = null;
   dropWaitingTalks(world, out);
   out.push({ type: 'log', kind: 'day', text: `${world.day}日目の夜になった。みんなが、たき火に集まる` });
   world.agents.forEach((agent, i) => {
     // 昼のうちに頼んだ返事が夜に届いても、使わない
     agent.epoch += 1;
     agent.offered = null;
-    agent.goal = { kind: 'rest', targetId: null, reason: '日が暮れた。たき火のそばで眠ろう。', by: 'rule' };
-    agent.steps = [walkStep(agent, campfireSeat(i, world.agents.length)), { kind: 'sleep' }];
+    agent.goal = { kind: 'rest', targetId: null, reason: '日が暮れた。たき火のそばに集まろう。', by: 'rule' };
+    agent.steps = [walkStep(agent, campfireSeat(i, world.agents.length)), { kind: 'attend' }];
   });
+  if (!world.council) callCouncil(world, out);
   out.push({ type: 'night_started', day: world.day });
-  askGoals(world, 'morning', out);
 }
 
 function startDay(world: World, out: Signal[]): void {
@@ -83,6 +89,7 @@ function startDay(world: World, out: Signal[]): void {
     agent.steps = [];
     agent.activity = 'idle';
     agent.bubble = null;
+    agent.gathered = { food: 0, wood: 0 };
   }
   world.day += 1;
   world.phase = 'day';
@@ -92,6 +99,7 @@ function startDay(world: World, out: Signal[]): void {
     out.push({ type: 'log', kind: 'life', text: '畑に芽が出て、食料危機が終わった' });
   }
   out.push({ type: 'log', kind: 'day', text: `${world.day}日目の朝が来た` }, { type: 'day_started', day: world.day });
+  handOut(world, out);
 }
 
 function updateAgent(world: World, agent: Agent, dt: number, out: Signal[]): void {

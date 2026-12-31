@@ -1,5 +1,5 @@
 import { FAINT_HUNGER, PROMPT_MAX_CHARS, WOOD_PER_NIGHT } from '../../shared/balance.ts';
-import { formatClock, GOAL_NAME, JOB_NAME, RESOURCE_NAME } from '../../shared/labels.ts';
+import { formatClock, GOAL_NAME, JOB_NAME, motionText, RESOURCE_NAME } from '../../shared/labels.ts';
 import type { GoalKind, Memory } from '../../shared/types.ts';
 import type { ChatRequest } from '../llm/client.ts';
 import { nearestKnownPile } from '../sim/planner.ts';
@@ -20,7 +20,7 @@ const SYSTEM = `あなたは、小さな村で暮らす人々の心の声とせ�
 - 食料を食べると空腹がおさまる。空腹が${FAINT_HUNGER}をこえると、ふらふらになって動きが鈍る。
 - 木材は、夜のたき火に1人${WOOD_PER_NIGHT}つ使う。足りないと寒くてよく眠れない。
 - 星のかけらは珍しく、市場で高く交換できる。
-- 1日は朝6時から夜8時まで。夜は全員が、広場のたき火のそばで眠る。
+- 1日は朝6時から夜8時まで。夜は全員が広場のたき火を囲み、村の掟を1つ話し合ってから眠る。
 
 # 書き方の決まり
 - 日本語で書き、指定された形の JSON だけを返す。
@@ -100,10 +100,15 @@ ${person(b, a)}`;
   return build(head, ask, lines, 'talk', talkSchema(...people), TALK_TOKENS);
 }
 
-function build(
+/** 決まった部分を除いて、記憶などに使える文字数 */
+export function roomFor(...fixed: string[]): number {
+  return PROMPT_MAX_CHARS - SYSTEM.length - fixed.reduce((sum, part) => sum + part.length, 0) - 12;
+}
+
+export function build(
   head: string, ask: string, memories: string[], schemaName: string, schema: Record<string, unknown>, maxTokens: number,
 ): ChatRequest {
-  let room = PROMPT_MAX_CHARS - SYSTEM.length - head.length - ask.length - 12;
+  let room = roomFor(head, ask);
   const kept: string[] = [];
   for (const line of memories) {
     if (line.length + 1 > room) continue;
@@ -120,21 +125,22 @@ function build(
   };
 }
 
-function profile(agent: Agent): string {
+export function profile(agent: Agent): string {
   return `${agent.name}（${JOB_NAME[agent.job]}）。${agent.personality}`;
 }
 
-function condition(agent: Agent): string {
+export function condition(agent: Agent): string {
   const h = Math.round(agent.hunger);
   const feeling = h >= FAINT_HUNGER ? 'ふらふら' : h >= 55 ? '空いている' : h >= 30 ? '少し空いている' : '満ちている';
   const { food, wood, stardust } = agent.inventory;
   return `空腹${h}/100（${feeling}）。持ち物は${RESOURCE_NAME.food}${food}、${RESOURCE_NAME.wood}${wood}、${RESOURCE_NAME.stardust}${stardust}。`;
 }
 
-function surroundings(world: World): string {
+export function surroundings(world: World): string {
   const amount = (n: number) => (n < 3 ? 'ほとんどない' : n < 14 ? '少ない' : 'たくさんある');
   const crisis = world.crisisUntil >= world.day ? `食料危機の最中で、${world.crisisUntil}日目の夜まで畑はほとんど育たない。` : '';
-  return `畑の作物は${amount(world.stocks.food)}。森の木は${amount(world.stocks.wood)}。市場の在庫は食料${Math.floor(world.market.food)}、木材${Math.floor(world.market.wood)}。${crisis}`;
+  const laws = world.laws.length ? `村の掟：${world.laws.map((l) => `${motionText(l)}。`).join('')}` : '';
+  return `畑の作物は${amount(world.stocks.food)}。森の木は${amount(world.stocks.wood)}。市場の在庫は食料${Math.floor(world.market.food)}、木材${Math.floor(world.market.wood)}。${crisis}${laws}`;
 }
 
 /** 大事な順に並べる。入りきらない時は、後ろから落ちる */
@@ -152,14 +158,13 @@ function personalMemories(side: TalkSide): string[] {
   return lines.map((line) => line.replace('- ', `- ${side.agent.name}の記憶、`));
 }
 
-function eventLine(m: Memory): string {
+export function eventLine(m: Memory): string {
   return `- ${m.dayTo}日目${m.source === 'told' ? '（聞いた話）' : ''}：${m.text}`;
 }
 
-function interleave(first: string[], second: string[]): string[] {
-  const mixed: string[] = [];
-  for (let i = 0; i < Math.max(first.length, second.length); i += 1) {
-    mixed.push(...[first[i], second[i]].filter((line): line is string => line !== undefined));
-  }
+/** 1つずつ交互に取り出して並べる */
+export function interleave<T>(...lists: T[][]): T[] {
+  const mixed: T[] = [];
+  for (let i = 0; i < Math.max(...lists.map((l) => l.length)); i += 1) mixed.push(...lists.flatMap((l) => l.slice(i, i + 1)));
   return mixed;
 }
