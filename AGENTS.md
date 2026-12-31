@@ -20,6 +20,8 @@ AIエージェントおよび開発者向けのプロジェクト共通規約で
 ├── index.html                   # 画面の骨組み
 ├── vite.config.ts               # 画面のビルドと、開発時の /api の中継
 ├── docs/
+│   ├── demo/                    # README の操作デモを録画するシナリオ
+│   ├── images/                  # README に載せる操作デモの GIF
 │   ├── SPEC.md                  # 実装済みの機能・画面・データの正本
 │   ├── DECISIONS.md             # 設計判断・Non-Goals・バックログ
 │   └── VERIFY.md                # 変更後の確認手順

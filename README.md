@@ -4,6 +4,12 @@
 
 A 2D village simulator where five characters, thinking and talking through a local LLM, gather resources, trade and chat while you watch.
 
+<!-- readme-demo:demo:start -->
+
+![Demo: posting a rumor, dropping stardust, and watching the villagers walk and talk](docs/images/demo.gif)
+
+<!-- readme-demo:demo:end -->
+
 ## Features
 
 - **Five characters who walk and talk**: A farmer, a woodcutter, a merchant, a storyteller and an apprentice roam the forest, farm, market and plaza, and talk in speech bubbles. Each has a personality, belongings, hunger, trust in the others, and memories.
