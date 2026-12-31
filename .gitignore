@@ -1,0 +1,17 @@
+# 秘密情報・PCごとの設定
+.env
+.env.*
+!.env.example
+
+# セーブデータ
+/data/
+
+# 作り直せるもの
+node_modules/
+dist/
+*.tsbuildinfo
+
+# ログ・一時ファイル
+*.log
+.DS_Store
+Thumbs.db

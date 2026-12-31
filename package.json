@@ -1,0 +1,23 @@
+{
+  "name": "sandbox-ai-civilization",
+  "version": "0.1.0",
+  "description": "A 2D sandbox where autonomous AI characters talk, gather, trade and build a small society",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "start": "vite build && node --disable-warning=ExperimentalWarning src/server/main.ts",
+    "llm:start": "node scripts/lmstudio.mjs start",
+    "llm:stop": "node scripts/lmstudio.mjs stop",
+    "check": "tsc --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --test \"tests/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
